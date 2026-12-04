@@ -1,7 +1,7 @@
 # Linux-Performance-Enhancing-Scripts-Gaming-Workstations
 A collection of scripts that you can utilize to get the most out of your limited or superior hardware, I built these because my system would constantly brick due to running out of memory, or ram, or the cpu bottlenecking
 # /local/usr/bin/ The Path of Convenience
-I'm not certain if it's this way for all lniux users but scripts you place in here and grant permissions to with chmod +x so they can be executed as scripts...These scripts will be able to be called system wide in any directory, so "qqRunLimited 2G 1G 2 40 wine /path/to/application.exe" will work anywhere.
+I'm not certain if it's this way for all lniux users but scripts you place in here and grant permissions to with chmod +x so they can be executed as scripts...These scripts will be able to be called system wide in any directory, so assuming qqRunLimited is in /local/usr/bin/..."qqRunLimited 2G 1G 2 40 wine /path/to/application.exe" will work anywhere.
 # qqRunLimited: cgroup-limiter: Hard Caps on RAM, Swap, and CPU for Any Command
 cgroup-limiter is a small bash script that runs any command inside a Linux cgroup v2 with three hard limits: physical RAM, swap, and aggregate CPU time. It is designed for machines that lock up or freeze when a single process—a browser, a game, a compiler—consumes more resources than the system can survive.
 
@@ -107,6 +107,45 @@ Notes
 
     The script is a single bash file with no dependencies beyond the standard Linux userspace tools.
 
+# qqPowerfix: portable battery and AC diagnostics for Linux
+
+powerfix is a small shell script that reports the state of a
+laptop's AC adapter and battery, monitors plug/unplug events in
+real time, logs power state to a CSV, and offers a soft recovery
+poke for machines whose ACPI power drivers have stopped reporting
+correctly.
+
+It works on any Linux system that exposes power supplies through
+/sys/class/power_supply, which covers laptops from essentially
+every vendor and desktops with a UPS or battery-backed device.
+It does not assume node names like AC, ACAD, BAT0, or BAT1; it
+classifies nodes by the kernel's standardized 'type' file (Mains,
+UPS, Battery). It handles both energy_* (watt-hour) and charge_*
+(amp-hour) batteries, and it reports every node it finds rather
+than overwriting when there are several.
+
+Commands:
+  status    one-shot summary of AC online state, battery status,
+            capacity, energy, voltage, and cycle count
+  monitor   live line that updates once per second and prints an
+            event line whenever AC state changes
+  log       append a CSV row every 5 seconds for later analysis
+  fix       unbind/rebind the ACPI ac and battery drivers to poke
+            the embedded controller, then re-report state and, if
+            AC is still missing, print the hard EC reset procedure
+
+Why it exists: on some laptops, the ACPI power driver stops
+reporting the AC adapter after a suspend/resume cycle or an EC
+hiccup. The machine keeps running on battery even though it is
+plugged in. powerfix gives you a quick way to see whether the
+driver is reporting, a soft way to prod it, and a documented
+hard reset when the soft poke is not enough.
+
+Requirements: a Linux system with /sys/class/power_supply. The
+'fix' command needs root and will use sudo for the driver
+rebind. No dependencies beyond a POSIX shell and coreutils.
+
+License: MIT.
 License
 
 MIT. Use it, modify it, post it, improve it.
