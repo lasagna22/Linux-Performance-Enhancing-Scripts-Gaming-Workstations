@@ -145,7 +145,44 @@ Requirements: a Linux system with /sys/class/power_supply. The
 'fix' command needs root and will use sudo for the driver
 rebind. No dependencies beyond a POSIX shell and coreutils.
 
-License: MIT.
-License
+# qqThermalManager: adaptive thermal frequency control for Linux
 
+qqThermalManager learns which CPU frequencies are thermally
+safe for a given machine by scoring each frequency in the
+kernel's advertised ladder against measured temperature over
+time. Frequencies that stay cool gain score; frequencies that
+push the temperature into the warm, danger, or critical zones
+lose score. The manager then holds the CPU at the highest
+frequency that has proven stable, stepping up when the machine
+is cool and stepping down before the temperature reaches the
+danger zone.
+
+It was written for a laptop whose fan had stopped working. The
+machine only overheated when it reached its maximum clock, so
+capping frequency just below that point prevented the shutdown
+without giving up all the performance. Because the scoring is
+per-frequency and per-machine, the same logic works on any CPU
+whose frequency ladder is exposed through cpufreq sysfs.
+
+What it auto-detects:
+  - all online CPU cores (no hardcoded core list)
+  - the available frequency ladder from scaling_available_frequencies
+  - a CPU temperature sensor (k10temp, coretemp, zenpower,
+    cpu_thermal, soc_thermal, or any readable hwmon temp input)
+  - a usable governor (userspace, schedutil, or powersave)
+
+It refuses to run if it cannot find a temperature sensor, a
+frequency ladder, or a governor, and explains what it looked
+for. It never writes a frequency the hardware did not
+advertise, and on exit it restores the full frequency range
+and switches back to schedutil if available.
+
+Requirements: Linux with cpufreq sysfs, a readable hwmon
+temperature sensor, and root (it writes scaling_min_freq and
+scaling_max_freq). No dependencies beyond bash, awk, and
+coreutils. Logs to /var/log/thermal_manager/.
+
+License: MIT.
+
+# License:
 MIT. Use it, modify it, post it, improve it.
