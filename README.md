@@ -182,7 +182,38 @@ temperature sensor, and root (it writes scaling_min_freq and
 scaling_max_freq). No dependencies beyond bash, awk, and
 coreutils. Logs to /var/log/thermal_manager/.
 
-License: MIT.
+# qqStressCpu2: CPU stress test for thermal characterization
+
+qqStressCpu2 drives every online core to full load with a
+pure busy loop, so that a thermal manager can observe how the
+machine behaves at its highest sustained frequency. It is
+designed to be run alongside qqThermalManager: start the
+manager first, then start the stress test. The manager will
+step the frequency down as the temperature rises, and the
+per-frequency scores it builds during the stress run are what
+it uses afterward to choose a safe operating point.
+
+It auto-detects the core count with nproc and discovers a CPU
+temperature sensor using the same hwmon search order as
+qqThermalManager (k10temp, coretemp, zenpower, cpu_thermal,
+soc_thermal, then any readable temp input). Because both
+scripts read the same sensor, the live temperature shown by
+qqStressCpu2 is the same value the manager is acting on.
+
+The stress loop is a pure spin (while :; do :; done) with no
+process spawning, so the load is steady and the measurement
+is not polluted by fork overhead. Ctrl+C stops every worker
+cleanly; the script kills only the PIDs it started and does
+not touch the CPU governor, because the governor is owned by
+qqThermalManager and is restored on its shutdown.
+
+Output is a single live line: normalised load percentage from
+/proc/loadavg divided by the core count, and the current CPU
+temperature in degrees Celsius.
+
+Requirements: bash, coreutils, nproc. Run with sudo so the
+environment matches qqThermalManager. No dependencies beyond
+the kernel's cpufreq and hwmon interfaces
 
 # License:
 MIT. Use it, modify it, post it, improve it.
