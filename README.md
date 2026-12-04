@@ -215,5 +215,63 @@ Requirements: bash, coreutils, nproc. Run with sudo so the
 environment matches qqThermalManager. No dependencies beyond
 the kernel's cpufreq and hwmon interfaces
 
+# qqMonitorTemps: live CPU temperature and frequency readout
+
+qqMonitorTemps is the observation half of the thermal toolkit.
+It reads the same hwmon temperature sensor and the same
+cpufreq scaling_cur_freq files that qqThermalManager and
+qqStressCpu2 use, so the numbers on screen are the numbers the
+manager is acting on. It does not control anything; it only
+displays.
+
+Run it during a qqStressCpu2 session to watch the thermal
+response of each frequency step. It shows the current
+temperature (colour-coded at 75, 85, and 90 C), the normalised
+load from /proc/loadavg, and the current frequency of every
+online core, not just cpu0. The per-core readout is what lets
+you confirm that qqCpuStateChange actually pinned all cores
+rather than one.
+
+It auto-detects cores and the temperature sensor the same way
+the other scripts do, and exits with an explanation if no
+sensor is readable. No root is required to read.
+
+Requirements: bash, awk, coreutils. cpufreq and hwmon sysfs.
+
+# qqCpuStateChange: lock the CPU to a known-safe frequency
+
+qqCpuStateChange is the enforcement half of the thermal
+toolkit. After qqThermalManager has completed a stress test
+and identified a frequency that stays thermally safe on this
+machine, qqCpuStateChange pins every online core to that
+frequency so the CPU cannot drift back to a higher clock that
+overheats.
+
+It reads scaling_available_frequencies from the kernel and
+refuses to write a frequency the hardware did not advertise,
+so it cannot be used to set an unsupported value. It applies
+the target to every discovered core, prefers the userspace
+governor (so scaling_setspeed works) and falls back to
+schedutil or powersave.
+
+Usage:
+  sudo ./qqCpuStateChange 1700      lock all cores to 1700 MHz
+  sudo ./qqCpuStateChange --list    show the frequency ladder
+  sudo ./qqCpuStateChange --restore return to dynamic range
+
+--restore writes the advertised minimum and maximum back to
+every core and switches to schedutil if available, which is the
+same restoration path qqThermalManager uses on exit. Use it
+when you no longer need the lock, or before running a new
+stress test.
+
+The script validates the requested frequency against the
+ladder and lists the allowed values if the request is rejected.
+If the CPU is idle and reports a lower current clock than the
+cap, it tells you to check scaling_max_freq rather than
+assuming the lock failed.
+
+Requirements: bash, coreutils, root. cpufreq sysfs.
+
 # License:
 MIT. Use it, modify it, post it, improve it.
