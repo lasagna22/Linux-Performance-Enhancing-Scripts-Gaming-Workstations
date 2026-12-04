@@ -48,15 +48,12 @@ Arguments:
 Examples:
 
 Limit a Wine game to 2G RAM, 1G swap, and 80% of two cores:
-
     sudo ./cgroup-limiter 2G 1G 2 80 wine "Downloads/games/Dead Space 2/deadspace2.exe"
-
+    
 Limit a Flatpak app to 1.5G RAM, no swap, and 50% of one core:
-
     sudo ./cgroup-limiter 1.5G 0 1 50 flatpak run com.example.App
 
 Limit a native binary to 4G RAM, 4G swap, and 100% of four cores:
-
     sudo ./cgroup-limiter 4G 4G 4 100 ./my-app
 
 How It Works
