@@ -1,2 +1,112 @@
 # Linux-Performance-Enhancing-Scripts-Gaming-Workstations
 A collection of scripts that you can utilize to get the most out of your limited or superior hardware, I built these because my system would constantly brick due to running out of memory, or ram, or the cpu bottlenecking
+# /local/usr/bin/ The Path of Convenience
+I'm not certain if it's this way for all lniux users but scripts you place in here and grant permissions to with chmod +x so they can be executed as scripts...These scripts will be able to be called system wide in any directory, so "qqRunLimited 2G 1G 2 40 wine /path/to/application.exe" will work anywhere.
+# qqRunLimited: cgroup-limiter: Hard Caps on RAM, Swap, and CPU for Any Command
+cgroup-limiter is a small bash script that runs any command inside a Linux cgroup v2 with three hard limits: physical RAM, swap, and aggregate CPU time. It is designed for machines that lock up or freeze when a single process—a browser, a game, a compiler—consumes more resources than the system can survive.
+
+It works with Wine, Flatpak, native binaries, AppImages, and anything else you can launch from a shell, because it doesn't care what the command is. It sets the limits, moves the process into the cgroup, drops privileges to your user, and runs the command. Everything the command spawns stays inside the limits.
+The Problem It Solves
+
+On low-RAM systems, a runaway process can exhaust memory and push the machine into thrashing before the kernel's OOM killer reacts. The result is a freeze that requires a hard shutdown. On systems with weak CPUs, a single process can pin every core and make the desktop unresponsive.
+
+cgroup-limiter gives you a hard ceiling before that happens. If the process hits the memory limit, the kernel kills it inside the cgroup rather than letting it take down the system. If it hits the CPU quota, the scheduler throttles it. The rest of the machine stays usable.
+What It Limits
+
+Physical RAM (memory.max) — the maximum resident memory the process tree may use.
+
+Swap / VRAM (memory.swap.max) — the maximum swap the process tree may use. Pass 0 to forbid swap entirely, which is useful when you want a hard physical-memory ceiling rather than letting the process spill into swap.
+
+CPU time (cpu.max) — an aggregate quota expressed as cores × percent-per-core. For example, 2 80 means two cores at 80% each, for a total of 160% of one core's CPU time. This is a throughput cap, not a core pin: the scheduler may still move the process between cores, but it cannot exceed the aggregate quota.
+Requirements
+
+    Linux with cgroup v2 mounted at /sys/fs/cgroup
+
+    The memory and cpu cgroup controllers available
+
+    setpriv (from util-linux)
+
+    Root privileges (run with sudo)
+
+The script does not depend on any particular init system. It works on OpenRC, systemd, runit, dinit, and anything else that leaves cgroup v2 mounted and the controllers available.
+Usage
+
+sudo ./cgroup-limiter RAM_LIMIT SWAP_LIMIT CPU_CORES CPU_PERCENT_PER_CORE COMMAND [ARG...]
+
+Arguments:
+
+    RAM_LIMIT — physical memory cap. Accepts bytes or a K/M/G suffix (512M, 2G, 4096).
+
+    SWAP_LIMIT — swap cap, same format. Use 0 to forbid swap.
+
+    CPU_CORES — the number of CPU cores on the machine.
+
+    CPU_PERCENT_PER_CORE — per-core CPU cap, 1 to 100.
+
+    COMMAND [ARG...] — the program to run and its arguments.
+
+Examples:
+
+Limit a Wine game to 2G RAM, 1G swap, and 80% of two cores:
+
+sudo ./cgroup-limiter 2G 1G 2 80 wine "Downloads/games/Dead Space 2/deadspace2.exe"
+
+Limit a Flatpak app to 1.5G RAM, no swap, and 50% of one core:
+
+sudo ./cgroup-limiter 1.5G 0 1 50 flatpak run com.example.App
+
+Limit a native binary to 4G RAM, 4G swap, and 100% of four cores:
+
+sudo ./cgroup-limiter 4G 4G 4 100 ./my-app
+
+How It Works
+
+    Validates the arguments and converts memory values to bytes.
+
+    Checks that cgroup v2 is mounted and the memory and cpu controllers are available.
+
+    Enables the controllers in cgroup.subtree_control if they aren't already enabled.
+
+    Creates /sys/fs/cgroup/memlimit and writes memory.max, memory.swap.max, and cpu.max.
+
+    Moves its own shell into the cgroup while still root, so the unprivileged user never needs write access to the cgroup files.
+
+    Exports the session environment (HOME, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS, DISPLAY, WAYLAND_DISPLAY, XAUTHORITY) so graphical apps can connect to the user's session.
+
+    Drops privileges to the user who invoked sudo and execs the command.
+
+Because cgroup membership is inherited, the command and everything it spawns stay inside the limits. When the process exits, the cgroup is empty and can be removed.
+Verifying That It Works
+
+The script prints the values it wrote to memory.max, memory.swap.max, and cpu.max before launching the command. That is your first confirmation that the limits were applied.
+
+To watch resource usage while the command runs, use htop:
+text
+
+htop
+
+Press Shift+M to sort by memory, or Shift+P to sort by CPU. The processes inside the cgroup will show up as normal processes, and you can see whether the command is staying under the limits or being throttled. If the command is killed by the memory limit, htop will show the process disappearing; the kernel's OOM killer acted inside the cgroup rather than taking down the system.
+
+You can also read the cgroup's current usage directly:
+text
+
+cat /sys/fs/cgroup/memlimit/memory.current
+cat /sys/fs/cgroup/memlimit/cpu.stat
+
+memory.current is the current resident memory of the cgroup. cpu.stat shows how much CPU time the cgroup has consumed and how often it was throttled.
+Tuning the Limits
+
+Start with limits that are generous enough for the command to run, then tighten them while watching htop and memory.current. If the command is killed immediately, the memory limit is too low. If the CPU quota is so low that the command stutters, raise CPU_PERCENT_PER_CORE. The goal is the lowest limits that still let the command function, so the rest of the machine stays responsive.
+Notes
+
+    The command runs as the user who invoked sudo, not as root.
+
+    If setup fails before launch, the cgroup is removed automatically.
+
+    A cgroup that is still in use by a running process is never removed; the script refuses to overwrite it.
+
+    The script is a single bash file with no dependencies beyond the standard Linux userspace tools.
+
+License
+
+MIT. Use it, modify it, post it, improve it.
