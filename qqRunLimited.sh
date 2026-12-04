@@ -14,44 +14,13 @@ set -Eeuo pipefail
 #   sudo ./cgroup-limiter 2G 1G 2 80 wine "Downloads/games/Dead Space 2/deadspace2.exe"
 #   sudo ./cgroup-limiter 4G 0 4 100 ./some-app
 #
-# ARGUMENTS
-#   RAM_LIMIT
-#       Maximum physical memory the process tree may use.
-#       Accepts a whole number of bytes, or a K/M/G suffix
-#       (for example: 512M, 2G, 4096).
-#
-#   SWAP_LIMIT
-#       Maximum swap the process tree may use.
-#       Same format as RAM_LIMIT. Pass 0 to forbid swap entirely.
-#
-#   CPU_CORES
-#       How many CPU cores the machine has (a positive whole number).
-#       This is used to calculate the aggregate CPU-time quota.
-#
-#   CPU_PERCENT_PER_CORE
-#       Maximum CPU percentage per core, from 1 to 100.
-#       The aggregate quota is CPU_CORES x CPU_PERCENT_PER_CORE.
-#       For example, 2 cores at 80% = 160% of one core's CPU time.
-#       This is a throughput cap, not a core pin: the scheduler
-#       may still move the process between cores.
-#
-#   COMMAND [ARG...]
-#       The program to run, followed by its arguments.
-#
-# REQUIREMENTS
-#   - Linux with cgroup v2 mounted at /sys/fs/cgroup
-#   - The "memory" and "cpu" cgroup controllers enabled
-#   - setpriv (from util-linux)
-#   - Root privileges (run with sudo)
-#
-# NOTES
-#   - The command runs as the user who invoked sudo, not as root.
-#   - The cgroup is removed automatically if setup fails before launch.
-#   - A cgroup that is still in use by a running process is never removed.
+# Each invocation gets its own cgroup, named after the command
+# being run (memlimit-<name>), with a numeric suffix if needed
+# (memlimit-<name>-1, memlimit-<name>-2, ...). This allows
+# multiple limited programs to run at the same time.
 # ============================================================
 
-CGROUP_NAME="memlimit"
-CGROUP_PATH="/sys/fs/cgroup/$CGROUP_NAME"
+CGROUP_BASE="memlimit"
 CPU_PERIOD=100000
 
 usage() {
@@ -142,6 +111,41 @@ SWAP_BYTES="$(to_bytes "$SWAP_INPUT")"
 # quota = cores x percent-per-core x 1000 microseconds
 CPU_QUOTA=$(( CPU_CORES * CPU_PERCENT_PER_CORE * 1000 ))
 
+# ------------------------------------------------------------
+# Derive a unique cgroup name from the command being run.
+# Base name = last path component of the command, sanitized to
+# a cgroup-safe string. If that name is already in use, append
+# -1, -2, ... until a free name is found.
+# ------------------------------------------------------------
+sanitize_name() {
+    local raw="$1"
+    raw="${raw##*/}"                       # strip directory
+    raw="${raw%.*}"                        # strip extension
+    raw="$(printf '%s' "$raw" | tr -c 'A-Za-z0-9_-' '-')"
+    raw="${raw#-}"                         # trim leading hyphen
+    raw="${raw%-}"                         # trim trailing hyphen
+    printf '%s' "$raw"
+}
+
+NAME_PART="$(sanitize_name "${COMMAND[0]}")"
+[[ -z "$NAME_PART" ]] && NAME_PART="app"
+
+# Try memlimit-<name>, then memlimit-<name>-1, -2, ...
+CGROUP_NAME="${CGROUP_BASE}-${NAME_PART}"
+CGROUP_PATH="/sys/fs/cgroup/$CGROUP_NAME"
+
+if [[ -e "$CGROUP_PATH" ]]; then
+    counter=1
+    while [[ -e "/sys/fs/cgroup/${CGROUP_BASE}-${NAME_PART}-${counter}" ]]; do
+        counter=$((counter + 1))
+        if (( counter > 99 )); then
+            die "could not find a free cgroup name for '$NAME_PART' after 99 attempts. Remove stale cgroups under /sys/fs/cgroup/${CGROUP_BASE}-* and try again."
+        fi
+    done
+    CGROUP_NAME="${CGROUP_BASE}-${NAME_PART}-${counter}"
+    CGROUP_PATH="/sys/fs/cgroup/$CGROUP_NAME"
+fi
+
 COMMAND_DISPLAY="$(printf '%q ' "${COMMAND[@]}")"
 
 echo "RAM limit:  $RAM_INPUT ($RAM_BYTES bytes)"
@@ -149,6 +153,7 @@ echo "Swap limit: $SWAP_INPUT ($SWAP_BYTES bytes)"
 echo "CPU limit:  $CPU_CORES cores at up to $CPU_PERCENT_PER_CORE% each"
 echo "            quota $CPU_QUOTA / period $CPU_PERIOD"
 echo "Run as:     $TARGET_USER"
+echo "Cgroup:     $CGROUP_NAME"
 echo "Command:    $COMMAND_DISPLAY"
 
 if [[ ! -f /sys/fs/cgroup/cgroup.controllers ]]; then
@@ -176,12 +181,6 @@ if ((${#controllers_to_enable[@]})); then
 
     if ! printf '%s ' "${enable_args[@]}" > /sys/fs/cgroup/cgroup.subtree_control; then
         die "could not enable cgroup controllers (${enable_args[*]}) in /sys/fs/cgroup/cgroup.subtree_control. This usually means the root cgroup still has processes in it, which prevents child controllers from being enabled. Move those processes into a child cgroup first."
-    fi
-fi
-
-if [[ -e "$CGROUP_PATH" ]]; then
-    if ! rmdir "$CGROUP_PATH" 2>/dev/null; then
-        die "$CGROUP_PATH already exists and is either in use by a running process or cannot be removed. Stop the other limited process first, or remove the cgroup manually."
     fi
 fi
 
