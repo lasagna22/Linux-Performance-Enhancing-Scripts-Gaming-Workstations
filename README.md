@@ -1,5 +1,7 @@
 # Linux Performance Scripts for Gaming and Constrained Workstations
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/H7U02C6T2U)
+
 A collection of small, dependency-light scripts for getting the
 most out of a machine that would otherwise freeze, thrash, or
 shut down under load. They were written for a laptop that
